@@ -1,0 +1,99 @@
+digraph ClassDiagram {
+    rankdir=TB;
+    splines=polyline;
+    nodesep=0.4;
+    ranksep=0.75;
+    fontname="Helvetica";
+    node [fontname="Helvetica", fontsize=10];
+    edge [fontname="Helvetica", fontsize=9, arrowsize=0.7];
+
+    // ============================ STRATEGY (activation) ============================
+    subgraph cluster_strategy {
+        label="Strategy — Fonctions d'activation";
+        style=dashed; color="#2b6cb0"; fontcolor="#2b6cb0"; labeljust=l;
+        ActivationFunction [shape=record, style="filled,dashed", fillcolor="#ebf8ff", label="{«interface»\nActivationFunction|+ apply(input) : double\l+ derivative(input) : double\l}"];
+        Identity [shape=record, label="{Identity|+ apply(x)\l+ derivative(x)\l}"];
+        Sigmoid [shape=record, label="{Sigmoid|+ apply(x)\l+ derivative(x)\l}"];
+        Identity -> ActivationFunction [arrowhead=empty];
+        Sigmoid -> ActivationFunction [arrowhead=empty];
+    }
+
+    // ============================ ADAPTER (legacy) ============================
+    subgraph cluster_adapter {
+        label="Adapter — Ancienne fonction";
+        style=dashed; color="#6b46c1"; fontcolor="#6b46c1"; labeljust=l;
+        LegacyActivation [shape=record, style="filled,dashed", fillcolor="#faf5ff", label="{«interface»\nLegacyActivation|+ evaluate(input) : double\l}"];
+        LegacyActivationAdapter [shape=record, label="{LegacyActivationAdapter|- legacy : LegacyActivation\l|+ apply(x)\l+ derivative(x)\l}"];
+        LegacyActivationAdapter -> LegacyActivation [arrowhead=vee, label="compose"];
+        LegacyActivationAdapter -> ActivationFunction [arrowhead=empty];
+    }
+
+    // ============================ MODEL ============================
+    subgraph cluster_model {
+        label="Modèle du réseau";
+        style=solid; color="#276749"; fontcolor="#276749"; labeljust=l;
+        Connection [shape=record, label="{Connection|- source : Neuron\l- destination : Neuron\l- weight : double\l|+ getWeight()\l+ setWeight(w)\l}"];
+        Neuron [shape=record, label="{Neuron|- activationFunction\l- bias : double\l- incomingConnections\l- weightedInput\l- output : double\l|+ compute()\l+ setActivationFunction(f)\l+ setBias(b)\l+ setOutput(o)\l}"];
+        Layer [shape=record, style=filled, fillcolor="#f0fff4", label="{«abstract»\nLayer|# neurons : List[Neuron]\l|+ forward() : double[]\l+ getNeurons()\l}"];
+        InputLayer [shape=record, label="{InputLayer|+ forward()\l}"];
+        HiddenLayer [shape=record, label="{HiddenLayer|\l}"];
+        OutputLayer [shape=record, label="{OutputLayer|\l}"];
+        NeuralNetwork [shape=record, style=filled, fillcolor="#fffff0", label="{NeuralNetwork|- layers : List[Layer]\l- state : NetworkState\l- observers : Set[NetworkObserver]\l|+ predict(input) : double[]\l+ train(inputs, targets, epochs, lr)\l+ fit(inputs, targets, epochs, lr)\l- forward(input)\l- updateParameters(target, lr)\l+ subscribe(o)\l+ unsubscribe(o)\l+ decorateLayer(i, f)\l}"];
+        InputLayer -> Layer [arrowhead=empty];
+        HiddenLayer -> Layer [arrowhead=empty];
+        OutputLayer -> Layer [arrowhead=empty];
+        Layer -> Neuron [arrowhead=diamond, label="neurons *"];
+        Neuron -> ActivationFunction [arrowhead=vee, label="1"];
+        Connection -> Neuron [arrowhead=vee, label="2", color="#718096"];
+        NeuralNetwork -> Layer [arrowhead=diamond, label="layers *"];
+    }
+
+    // ============================ STATE ============================
+    subgraph cluster_state {
+        label="State — Cycle de vie";
+        style=dashed; color="#c05621"; fontcolor="#c05621"; labeljust=l;
+        NetworkState [shape=record, style="filled,dashed", fillcolor="#fffaf0", label="{«interface»\nNetworkState|+ getName() : String\l+ validateTraining()\l+ validatePrediction()\l}"];
+        ConstructionState [shape=record, label="{ConstructionState|\l}"];
+        TrainingState [shape=record, label="{TrainingState|\l}"];
+        TrainedState [shape=record, label="{TrainedState|\l}"];
+        ConstructionState -> NetworkState [arrowhead=empty];
+        TrainingState -> NetworkState [arrowhead=empty];
+        TrainedState -> NetworkState [arrowhead=empty];
+        NeuralNetwork -> NetworkState [arrowhead=vee, label="state"];
+    }
+
+    // ============================ OBSERVER ============================
+    subgraph cluster_observer {
+        label="Observer — Notification d'état";
+        style=dashed; color="#9d174d"; fontcolor="#9d174d"; labeljust=l;
+        NetworkObserver [shape=record, style="filled,dashed", fillcolor="#fdf2f8", label="{«interface»\nNetworkObserver|+ onStateChanged(state)\l}"];
+        DashboardObserver [shape=record, label="{DashboardObserver|- output : PrintStream\l|+ onStateChanged(state)\l}"];
+        DashboardObserver -> NetworkObserver [arrowhead=empty];
+        NeuralNetwork -> NetworkObserver [arrowhead=vee, label="observers *"];
+    }
+
+    // ============================ DECORATOR ============================
+    subgraph cluster_decorator {
+        label="Decorator — Couches enrichies";
+        style=dashed; color="#276749"; fontcolor="#276749"; labeljust=l;
+        LayerDecorator [shape=record, style=filled, fillcolor="#f0fff4", label="{«abstract»\nLayerDecorator|# wrapped : Layer\l|+ forward()\l}"];
+        LoggingLayerDecorator [shape=record, label="{LoggingLayerDecorator|- output : PrintStream\l|+ forward()\l}"];
+        TimingLayerDecorator [shape=record, label="{TimingLayerDecorator|- lastDurationNanos\l|+ forward()\l+ getLastDurationNanos()\l}"];
+        LayerDecorator -> Layer [arrowhead=empty];
+        LayerDecorator -> Layer [arrowhead=vee, label="wrapped", color="#718096"];
+        LoggingLayerDecorator -> LayerDecorator [arrowhead=empty];
+        TimingLayerDecorator -> LayerDecorator [arrowhead=empty];
+    }
+
+    // ============================ ASPECT (AOP) ============================
+    subgraph cluster_aspect {
+        label="Aspects — Logging & Sécurité (AspectJ)";
+        style=dashed; color="#1a202c"; fontcolor="#1a202c"; labeljust=l;
+        LoggingAspect [shape=record, label="{«aspect»\nLoggingAspect|+ logMethodCall(jp)\l}"];
+        SecurityAspect [shape=record, label="{«aspect»\nSecurityAspect|+ checkAuthorization()\l}"];
+        SecurityContext [shape=record, label="{SecurityContext|+ isAuthorized() : boolean\l+ setAuthorized(v)\l}"];
+        SecurityAspect -> SecurityContext [arrowhead=vee];
+        SecurityAspect -> NeuralNetwork [arrowhead=vee, style=dotted, label="weave train/fit"];
+        LoggingAspect -> NeuralNetwork [arrowhead=vee, style=dotted, label="weave *"];
+    }
+}
