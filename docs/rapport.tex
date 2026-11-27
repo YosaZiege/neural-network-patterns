@@ -1,0 +1,498 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+
+\definecolor{codebg}{RGB}{248,248,248}
+\definecolor{codeframe}{RGB}{210,210,210}
+\definecolor{keyword}{RGB}{0,0,170}
+\definecolor{comment}{RGB}{0,120,0}
+\definecolor{string}{RGB}{170,0,0}
+
+\lstset{
+  language=Java,
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  keywordstyle=\color{keyword}\bfseries,
+  commentstyle=\color{comment},
+  stringstyle=\color{string},
+  showstringspaces=false,
+  breaklines=true,
+  tabsize=2,
+  numbers=none,
+  captionpos=b,
+  aboveskip=8pt,
+  belowskip=8pt,
+}
+
+\titleformat{\section}{\Large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+
+\newcommand{\pattern}[1]{\textbf{#1}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------------
+% PAGE DE GARDE
+% ---------------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  {\small Royaume du Maroc\par Ministère de l'Enseignement Supérieur, de la Recherche Scientifique et de l'Innovation\par}
+  \vspace{0.2cm}
+  {\small Université Hassan II de Casablanca\par École Normale Supérieure de l'Enseignement Technique --- Mohammedia\par}
+  \vspace{2.5cm}
+
+  {\huge\bfseries Examen Design Pattern\par}
+  \vspace{0.4cm}
+  {\Large Modélisation et implémentation d'un réseau de neurones artificiels\par}
+  \vspace{1.2cm}
+
+  {\large Filière GLSID --- Durée 3H\par}
+  \vspace{2.5cm}
+
+  {\large Rapport : Conception, Code et Tests\par}
+  \vfill
+
+  {\large Réalisé par : \textbf{Yosa}\par}
+  {\large \today\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------------------
+\section{Introduction et contexte}
+\label{sec:intro}
+
+L'objectif de ce travail est de modéliser et d'implémenter, en Java, un réseau de
+neurones artificiels entièrement connecté, en appliquant les design patterns
+appropriés. Le modèle comporte :
+
+\begin{itemize}[itemsep=2pt]
+  \item un \textbf{réseau} (\texttt{NeuralNetwork}) composé d'un ensemble de \textbf{couches} (\texttt{Layer}) ;
+  \item chaque couche est composée de plusieurs \textbf{neurones} (\texttt{Neuron}) ;
+  \item chaque neurone possède plusieurs \textbf{connexions} (\texttt{Connection}), chacune définie par
+        un poids $W \in [0,1]$, un neurone source et un neurone destination ;
+  \item trois types de couches : \textbf{entrée}, \textbf{cachée} et \textbf{sortie} ;
+  \item chaque neurone possède une \textbf{fonction d'activation} et un \textbf{biais} $b$ ;
+  \item un neurone reçoit ses entrées, effectue la sommation pondérée
+        $S = \sum_{i} X_i W_i + b$, puis applique sa fonction d'activation.
+\end{itemize}
+
+La méthode \texttt{predict(double[] input)} de la classe \texttt{NeuralNetwork}
+permet de prédire le vecteur de sortie relatif à un vecteur d'entrée.
+
+\subsection{Correspondance exigences / design patterns}
+\label{sec:mapping}
+
+Le tableau~\ref{tab:mapping} associe chaque contrainte de l'énoncé au design
+pattern retenu.
+
+\begin{table}[h]
+  \centering
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}p{0.48\textwidth}p{0.48\textwidth}@{}}
+    \toprule
+    \textbf{Exigence de l'énoncé} & \textbf{Design pattern} \\
+    \midrule
+    (a) Famille de fonctions d'activation encapsulées et interchangeables au niveau des neurones &
+    \pattern{Strategy} \\
+    (b) Adapter une ancienne fonction d'activation implémentant une interface différente &
+    \pattern{Adapter} \\
+    (c) Trois états (Construction, Training, Trained) avec transitions gardées &
+    \pattern{State} \\
+    (d) Notifier les composants (tableau de bord) à chaque changement d'état &
+    \pattern{Observer} \\
+    (e) Faire évoluer le comportement d'une couche en lui rattachant des fonctionnalités supplémentaires &
+    \pattern{Decorator} \\
+    (f) Journaliser toutes les méthodes &
+    \pattern{Aspect} (AspectJ) \\
+    (g) Sécuriser l'application &
+    \pattern{Aspect} (AspectJ) \\
+    \bottomrule
+  \end{tabular}
+  \caption{Correspondance entre les exigences et les design patterns}
+  \label{tab:mapping}
+\end{table}
+
+% ---------------------------------------------------------------------------
+\section{Conception}
+\label{sec:conception}
+
+\subsection{Diagramme de classes}
+\label{sec:diagramme}
+
+La figure~\ref{fig:diagramme} présente le diagramme de classes du modèle,
+organisé par pattern.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{class-diagram.png}
+  \caption{Diagramme de classes du réseau de neurones}
+  \label{fig:diagramme}
+\end{figure}
+
+\subsection{Pattern Strategy --- fonctions d'activation}
+\label{sec:strategy}
+
+L'interface \texttt{ActivationFunction} définit la stratégie. Les classes
+\texttt{Identity} et \texttt{Sigmoid} sont deux stratégies concrètes,
+interchangeables au niveau de chaque neurone (via \texttt{Neuron.setActivationFunction}).
+
+\begin{lstlisting}[caption={Contrat de stratégie d'activation}]
+public interface ActivationFunction {
+    double apply(double input);
+    double derivative(double input);
+}
+
+public final class Sigmoid implements ActivationFunction {
+    @Override
+    public double apply(double input) {
+        if (input >= 0.0) return 1.0 / (1.0 + Math.exp(-input));
+        double e = Math.exp(input);
+        return e / (1.0 + e);
+    }
+    @Override
+    public double derivative(double input) {
+        double o = apply(input);
+        return o * (1.0 - o);
+    }
+}
+\end{lstlisting}
+
+\subsection{Pattern Adapter --- ancienne fonction d'activation}
+\label{sec:adapter}
+
+L'interface legacy \texttt{LegacyActivation} expose la méthode
+\texttt{evaluate}. L'adaptateur \texttt{LegacyActivationAdapter} la rend
+compatible avec \texttt{ActivationFunction} en fournissant aussi une dérivée
+approchée numériquement (nécessaire à la rétropropagation).
+
+\begin{lstlisting}[caption={Adaptateur de l'ancienne fonction}]
+@FunctionalInterface
+public interface LegacyActivation {
+    double evaluate(double input);
+}
+
+public final class LegacyActivationAdapter implements ActivationFunction {
+    private final LegacyActivation legacy;
+
+    public LegacyActivationAdapter(LegacyActivation legacy) {
+        this.legacy = Objects.requireNonNull(legacy, "legacy");
+    }
+
+    @Override
+    public double apply(double input) { return legacy.evaluate(input); }
+
+    @Override
+    public double derivative(double input) {
+        double step = 1.0e-5 * Math.max(1.0, Math.abs(input));
+        return (legacy.evaluate(input + step) - legacy.evaluate(input - step)) / (2.0 * step);
+    }
+}
+\end{lstlisting}
+
+\subsection{Pattern State --- cycle de vie du réseau}
+\label{sec:state}
+
+L'interface \texttt{NetworkState} expose des gardes par défaut
+(\texttt{validateTraining}, \texttt{validatePrediction}) qui lèvent une
+exception. Chaque état concret surcharge uniquement les opérations autorisées :
+\begin{itemize}
+  \item \texttt{ConstructionState} : aucune opération autorisée (entraînement ni prédiction) ;
+  \item \texttt{TrainingState} : l'entraînement est en cours, la prédiction est bloquée ;
+  \item \texttt{TrainedState} : l'entraînement et la prédiction sont autorisés.
+\end{itemize}
+
+\begin{lstlisting}[caption={Interface d'état avec gardes par défaut}]
+public interface NetworkState {
+    String getName();
+
+    default void validateTraining() {
+        throw new IllegalStateException("Training is unavailable in state " + getName());
+    }
+    default void validatePrediction() {
+        throw new IllegalStateException("Prediction is unavailable in state " + getName());
+    }
+}
+\end{lstlisting}
+
+La classe \texttt{NeuralNetwork} est le \emph{contexte} : elle délègue à l'état
+courant et ne change d'état qu'au travers de \texttt{changeState}, qui notifie
+les observateurs.
+
+\begin{lstlisting}[caption={Délégation à l'état et transitions}]
+public double[] predict(double[] input) {
+    state.validatePrediction();          // garde de l'etat courant
+    validateVector(input, layers.get(0).getNeurons().size(), "input");
+    return forward(input);
+}
+
+public void train(double[][] inputs, double[][] targets, int epochs, double lr) {
+    state.validateTraining();            // garde de l'etat courant
+    validateTrainingData(inputs, targets, epochs, lr);
+    // ... sauvegarde des parametres, changeState(new TrainingState()),
+    //     boucle d'apprentissage, changeState(new TrainedState()) ...
+}
+\end{lstlisting}
+
+\subsection{Pattern Observer --- tableau de bord}
+\label{sec:observer}
+
+Le sujet (\texttt{NeuralNetwork}) maintient un ensemble d'observateurs
+(\texttt{NetworkObserver}) et notifie chacun lors d'un changement d'état via
+\texttt{changeState}. \texttt{DashboardObserver} est l'observateur concret qui
+affiche l'état reçu.
+
+\begin{lstlisting}[caption={Notification des observateurs}]
+@FunctionalInterface
+public interface NetworkObserver {
+    void onStateChanged(NetworkState state);
+}
+
+private void changeState(NetworkState nextState) {
+    state = nextState;
+    for (NetworkObserver observer : List.copyOf(observers)) {
+        try {
+            observer.onStateChanged(nextState);
+        } catch (RuntimeException failure) {
+            LOGGER.log(Level.WARNING, "State observer failed", failure);
+        }
+    }
+}
+\end{lstlisting}
+
+\subsection{Pattern Decorator --- couches enrichies}
+\label{sec:decorator}
+
+\texttt{LayerDecorator} hérite de \texttt{Layer} et délègue à une couche
+enveloppée. \texttt{LoggingLayerDecorator} et \texttt{TimingLayerDecorator}
+ajoutent respectivement la journalisation et la mesure du temps d'exécution.
+La méthode \texttt{decorateLayer} permet de rattacher dynamiquement ces
+fonctionnalités à une couche sans modifier sa structure.
+
+\begin{lstlisting}[caption={Décorateur de mesure de temps}]
+public final class TimingLayerDecorator extends LayerDecorator {
+    private long lastDurationNanos;
+
+    @Override
+    public double[] forward() {
+        long start = System.nanoTime();
+        try {
+            return super.forward();
+        } finally {
+            lastDurationNanos = System.nanoTime() - start;
+        }
+    }
+}
+\end{lstlisting}
+
+\subsection{Aspects --- journalisation et sécurité}
+\label{sec:aspects}
+
+Deux aspects sont implémentés avec \textbf{AspectJ} (programmation orientée
+aspect, exigences (f) et (g)).
+
+\begin{lstlisting}[caption={Aspect de journalisation}]
+@Aspect
+public class LoggingAspect {
+    private static final Logger LOGGER =
+        Logger.getLogger(LoggingAspect.class.getName());
+
+    @Before("execution(* org.example.neural..*(..)) && !within(org.example.neural.aspect..*)")
+    public void logMethodCall(JoinPoint joinPoint) {
+        LOGGER.fine(() -> "Calling " + joinPoint.getSignature().toLongString());
+    }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Aspect de sécurité}]
+@Aspect
+@DeclarePrecedence("org.example.neural.aspect.SecurityAspect, org.example.neural.aspect.LoggingAspect, *")
+public class SecurityAspect {
+    @Before("execution(public void org.example.neural.model.NeuralNetwork.train(..)) || "
+          + "execution(public void org.example.neural.model.NeuralNetwork.fit(..))")
+    public void checkAuthorization() {
+        if (!SecurityContext.isAuthorized()) {
+            throw new SecurityException("Training requires authorization");
+        }
+    }
+}
+\end{lstlisting}
+
+L'aspect de sécurité tisse son conseil sur les méthodes \texttt{train} et
+\texttt{fit} : sans autorisation préalable (\texttt{SecurityContext.setAuthorized(true)}),
+l'entraînement est bloqué avant toute modification de l'état du réseau.
+
+% ---------------------------------------------------------------------------
+\section{Implémentation}
+\label{sec:implementation}
+
+Le projet est un projet Maven (Java 17) organisé en packages :
+
+\begin{itemize}[itemsep=2pt]
+  \item \texttt{org.example.neural.model} : cœur du modèle (réseau, couches, neurones, connexions, états) ;
+  \item \texttt{org.example.neural.activation} : stratégies et adaptateur ;
+  \item \texttt{org.example.neural.observer} : observateurs ;
+  \item \texttt{org.example.neural.decorator} : décorateurs de couches ;
+  \item \texttt{org.example.neural.aspect} : aspects (AspectJ) et contexte de sécurité.
+\end{itemize}
+
+\subsection{Entraînement réel par rétropropagation}
+\label{sec:backprop}
+
+Contrairement à une simple simulation, l'implémentation effectue un véritable
+apprentissage par \textbf{rétropropagation du gradient} : propagation avant
+(\texttt{forward}), calcul des erreurs de la couche de sortie vers les couches
+cachées, puis mise à jour des poids et biais avec le pas d'apprentissage
+$\eta$. L'ensemble est protégé par une restauration des paramètres en cas
+d'échec.
+
+\begin{lstlisting}[caption={Mise à jour des paramètres}]
+private void updateParameters(double[] target, double learningRate) {
+    double[][] deltas = new double[layers.size()][];
+    for (int i = layers.size() - 1; i > 0; i--) {
+        // erreur de sortie, puis retropropagation des deltas ...
+        deltas[i][n] = error * neurons.get(n)
+            .getActivationFunction().derivative(neurons.get(n).getWeightedInput());
+    }
+    for (int i = 1; i < layers.size(); i++) {
+        Neuron neuron = ...;
+        double adj = learningRate * deltas[i][n];
+        neuron.setBias(neuron.getBias() - adj);
+        for (Connection c : neuron.getIncomingConnections()) {
+            double w = c.getWeight() - adj * c.getSource().getOutput();
+            c.setWeight(Math.max(0, Math.min(1, w)));   // poids bornes a [0,1]
+        }
+    }
+}
+\end{lstlisting}
+
+\subsection{Point d'entrée de démonstration}
+\label{sec:main}
+
+La classe \texttt{Main} illustre l'enchaînement : construction du réseau,
+abonnement du tableau de bord, tentative de prédiction avant entraînement
+(bloquée par l'état), entraînement bloqué sans autorisation (aspect sécurité),
+puis entraînement autorisé et prédiction, enfin décoration dynamique d'une
+couche.
+
+% ---------------------------------------------------------------------------
+\section{Tests}
+\label{sec:tests}
+
+Les tests unitaires (JUnit 4) couvrent l'ensemble des patterns et des cas
+limites. La commande de lancement est :
+
+\begin{lstlisting}[language=bash, caption={Lancement des tests}]
+mvn test
+\end{lstlisting}
+
+\begin{table}[h]
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{l r}
+    \toprule
+    \textbf{Classe de test} & \textbf{Nombre de tests} \\
+    \midrule
+    \texttt{model.NeuralNetworkTest} & 16 \\
+    \texttt{aspect.AspectTest}        & 5  \\
+    \texttt{activation.ActivationTest} & 4  \\
+    \texttt{decorator.LayerDecoratorTest} & 4 \\
+    \texttt{model.NeuronTest}         & 2  \\
+    \texttt{observer.DashboardObserverTest} & 2 \\
+    \midrule
+    \textbf{Total}                    & \textbf{33} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Répartition des tests unitaires}
+  \label{tab:tests}
+\end{table}
+
+\textbf{Résultat :} \texttt{Tests run: 33, Failures: 0, Errors: 0, Skipped: 0}
+--- \texttt{BUILD SUCCESS}.
+
+\subsection{Thèmes couverts par les tests}
+\label{sec:themes}
+
+\begin{itemize}[itemsep=2pt]
+  \item \emph{Stratégie et adaptateur} : valeurs des fonctions d'activation, dérivées, adaptation de l'interface legacy ;
+  \item \emph{Modèle} : sommation pondérée, validation des poids et biais, interconnexions ;
+  \item \emph{État} : prédiction interdite avant entraînement, transitions, rejet d'un entraînement ré-entrant ;
+  \item \emph{Observateur} : notification, désabonnement, désabonnement pendant la notification ;
+  \item \emph{Décorateur} : composition, ordre dynamique, propagation des exceptions ;
+  \item \emph{Aspects} : blocage de l'entraînement non autorisé, non-contournement par \texttt{fit}, journalisation tissée ;
+  \item \emph{Apprentissage} : convergence des poids, rétropropagation dans les couches cachées, bornage des poids, restauration en cas d'échec ;
+  \item \emph{Robustesse} : validation des dimensions et des valeurs finies.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Améliorations proposées}
+\label{sec:ameliorations}
+
+Au-delà des patterns exigés, d'autres patterns peuvent enrichir le modèle.
+
+\subsection{Factory Method --- création des couches}
+\label{sec:factory}
+
+Une fabrique centraliserait la création des trois types de couches, masquant
+les constructeurs et facilitant l'ajout de nouveaux types.
+
+\begin{lstlisting}[caption={Fabrique de couches}]
+public final class LayerFactory {
+    public static Layer input(int size)      { return new InputLayer(size); }
+    public static Layer hidden(int size, ActivationFunction f) { return new HiddenLayer(size, f); }
+    public static Layer output(int size, ActivationFunction f) { return new OutputLayer(size, f); }
+}
+\end{lstlisting}
+
+\subsection{Builder --- construction du réseau}
+\label{sec:builder}
+
+Un \texttt{NeuralNetworkBuilder} offrirait une construction fluide et lisible
+du réseau, notamment pour l'exemple 3--5--2 de l'énoncé.
+
+\begin{lstlisting}[caption={Builder de réseau}]
+NeuralNetwork network = new NeuralNetworkBuilder()
+    .input(3)
+    .hidden(5, new Sigmoid())
+    .output(2, new Sigmoid())
+    .build();
+\end{lstlisting}
+
+\subsection{Composite --- blocs de couches}
+\label{sec:composite}
+
+Le pattern \pattern{Composite} permettrait de traiter un groupe de couches
+(par exemple un \emph{bloc résiduel}) comme une couche unique, uniformisant la
+composition d'architectures profondes.
+
+\subsection{Singleton --- contexte de sécurité}
+\label{sec:singleton}
+
+\texttt{SecurityContext} est déjà un point d'accès unique à l'état
+d'autorisation ; il illustre l'esprit du pattern \pattern{Singleton} (état
+global contenu et non instanciable).
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+L'implémentation répond à l'ensemble des exigences de l'énoncé en combinant les
+patterns \textbf{Strategy}, \textbf{Adapter}, \textbf{State}, \textbf{Observer},
+\textbf{Decorator} et les \textbf{aspects} AspectJ (journalisation et sécurité).
+Le modèle réalise un véritable apprentissage par rétropropagation, est validé
+par 33 tests unitaires et peut être étendu par les patterns \textbf{Factory
+Method}, \textbf{Builder} et \textbf{Composite}.
+
+\end{document}

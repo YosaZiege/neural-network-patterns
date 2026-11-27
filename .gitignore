@@ -1,2 +1,7 @@
 target/
 .tools/
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
